@@ -1303,9 +1303,23 @@
     .bk-prev img { max-width: 100%; max-height: 100%; object-fit: contain; }
     .bk-asset b { font-size: 12.5px; }
     .bk-asset small { font-size: 11px; color: var(--color-muted); }
+
+    /* PAPÉIS: administrador x usuário comum */
+    body.role-user [data-admin-only] { display: none !important; }
+    body.client-mode [data-no-client] { display: none !important; }
+    body:not(.role-user) [data-user-only] { display: none !important; }
+    .role-chip { display: inline-block; vertical-align: middle; margin-left: 6px; font: 700 11px var(--font-body); letter-spacing: 0.04em; color: var(--pc-cyan); background: rgba(22, 198, 213, 0.14); border-radius: 999px; padding: 3px 9px; }
+    body.role-admin .role-chip { color: #111; background: #F2A541; }
+    .auth-alt { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-border); font-size: 12.5px; color: var(--color-muted); }
+    .auth-go-alt { padding: 8px 14px; }
+    .auth-admin-link { font-size: 11px; color: var(--color-muted); opacity: 0.75; }
+    .auth-admcode { font-size: 10.5px; word-break: break-all; }
+    [data-auth-noclient][hidden] { display: none !important; }
   </style>
   <!-- Configuração da cópia para cliente: "null" no arquivo do ADMIN -->
   <script id="bmClientConfig" type="application/json">null</script>
+  <!-- Administrador do site: resumo criptografado da senha (nunca a senha). null = ainda não definido -->
+  <script id="bmAdminCred" type="application/json">null</script>
   <script>document.documentElement.classList.add("auth-pending");</script>
 </head>
 <body>
@@ -1324,23 +1338,31 @@
       <label class="auth-check"><input id="authRemember" type="checkbox" checked /> Manter conectado neste aparelho (30 dias)</label>
       <button id="authGo" class="pc-btn pc-btn-primary auth-go" type="submit">Entrar</button>
       <button id="authForgot" class="auth-link" type="button" onclick="PhysioCraft.showAuth('recover')">Esqueci a senha</button>
+      <div class="auth-alt" data-auth-noclient>
+        <span>Ainda não tem conta?</span>
+        <button class="pc-btn pc-btn-outline auth-go-alt" type="button" onclick="PhysioCraft.showAuth('setup')">Criar conta</button>
+      </div>
+      <button class="auth-link auth-admin-link" type="button" onclick="PhysioCraft.showAuth('admingen')" data-auth-noclient>Sou o administrador: gerar código de acesso</button>
     </form>
 
     <form id="authSetup" class="auth-form" onsubmit="PhysioCraft.authSubmitSetup(event)" hidden>
-      <p class="auth-hint">Primeiro acesso neste aparelho. Crie o login do administrador: ele vai ser pedido sempre que o app abrir aqui.</p>
+      <p class="auth-hint">Crie a sua conta para usar o BMStudio. Os seus projetos e a sua marca ficam neste aparelho, separados dos de outras contas.</p>
       <label class="pc-label" for="authSetupName">Seu nome</label>
       <input id="authSetupName" class="pc-input" autocomplete="name" />
-      <label class="pc-label" for="authSetupUser">Usuário (e-mail ou apelido)</label>
+      <label class="pc-label" for="authSetupUser">Usuário (e-mail ou apelido, sem espaços)</label>
       <input id="authSetupUser" class="pc-input" autocomplete="username" autocapitalize="none" spellcheck="false" />
       <label class="pc-label" for="authSetupPass">Senha (mínimo 6 caracteres)</label>
       <div class="auth-pass"><input id="authSetupPass" class="pc-input" type="password" autocomplete="new-password" /><button type="button" onclick="PhysioCraft.authTogglePass(this)" aria-label="Mostrar senha">👁</button></div>
       <label class="pc-label" for="authSetupPass2">Repita a senha</label>
       <input id="authSetupPass2" class="pc-input" type="password" autocomplete="new-password" />
-      <button id="authSetupGo" class="pc-btn pc-btn-primary auth-go" type="submit">Criar acesso</button>
+      <button id="authSetupGo" class="pc-btn pc-btn-primary auth-go" type="submit">Criar conta</button>
+      <button class="auth-link" type="button" onclick="PhysioCraft.showAuth('login')">Já tenho conta: entrar</button>
     </form>
 
     <form id="authRecover" class="auth-form" onsubmit="PhysioCraft.authSubmitRecover(event)" hidden>
-      <p class="auth-hint">Digite o código de recuperação que apareceu quando você criou o acesso e escolha uma nova senha.</p>
+      <p class="auth-hint">Digite o seu usuário, o código de recuperação que apareceu quando você criou a conta e escolha uma nova senha.</p>
+      <label class="pc-label" for="authRecUser">Usuário</label>
+      <input id="authRecUser" class="pc-input" autocomplete="username" autocapitalize="none" spellcheck="false" />
       <label class="pc-label" for="authRecCode">Código de recuperação</label>
       <input id="authRecCode" class="pc-input" placeholder="XXXX-XXXX-XXXX" autocapitalize="characters" spellcheck="false" />
       <label class="pc-label" for="authRecPass">Nova senha</label>
@@ -1350,6 +1372,29 @@
       <button class="pc-btn pc-btn-primary auth-go" type="submit">Trocar a senha</button>
       <button class="auth-link" type="button" onclick="PhysioCraft.showAuth('login')">← Voltar para o login</button>
     </form>
+
+    <form id="authAdminGen" class="auth-form" onsubmit="PhysioCraft.authSubmitAdminGen(event)" hidden>
+      <p class="auth-hint">Só para o dono do site. Escolha o usuário e a senha do administrador: o app gera um código (com a senha criptografada, nunca a senha em si). Envie o código ao Claude para gravar no site. A partir daí, só quem souber essa senha entra como administrador.</p>
+      <label class="pc-label" for="authAdmName">Seu nome</label>
+      <input id="authAdmName" class="pc-input" autocomplete="name" />
+      <label class="pc-label" for="authAdmUser">Usuário do administrador</label>
+      <input id="authAdmUser" class="pc-input" autocomplete="username" autocapitalize="none" spellcheck="false" />
+      <label class="pc-label" for="authAdmPass">Senha forte (mínimo 8 caracteres)</label>
+      <div class="auth-pass"><input id="authAdmPass" class="pc-input" type="password" autocomplete="new-password" /><button type="button" onclick="PhysioCraft.authTogglePass(this)" aria-label="Mostrar senha">👁</button></div>
+      <label class="pc-label" for="authAdmPass2">Repita a senha</label>
+      <input id="authAdmPass2" class="pc-input" type="password" autocomplete="new-password" />
+      <button id="authAdmGo" class="pc-btn pc-btn-primary auth-go" type="submit">Gerar código</button>
+      <button class="auth-link" type="button" onclick="PhysioCraft.showAuth('login')">← Voltar para o login</button>
+    </form>
+
+    <div id="authAdminOut" class="auth-form" hidden>
+      <p class="auth-hint"><b>1.</b> Copie o código abaixo e cole na conversa com o Claude. Ele grava no site e publica.</p>
+      <textarea id="authAdmCode" class="pc-textarea pc-textarea-code auth-admcode" rows="5" readonly onclick="this.select()"></textarea>
+      <button class="pc-btn pc-btn-outline" type="button" onclick="PhysioCraft.authCopyAdminCode()">Copiar código</button>
+      <p class="auth-hint" style="margin-top:8px"><b>2.</b> Guarde bem a senha. Se esquecer, é só gerar um código novo aqui e enviar de novo.</p>
+      <p class="auth-hint">Até o site ser atualizado, entre com uma conta comum. Depois, use o usuário e a senha que você acabou de escolher.</p>
+      <button class="pc-btn pc-btn-primary auth-go" type="button" onclick="PhysioCraft.showAuth('login')">Voltar para o login</button>
+    </div>
 
     <div id="authCode" class="auth-form" hidden>
       <p class="auth-hint">Se você esquecer a senha, este código é o único jeito de criar uma nova. Ele aparece só agora: copie ou baixe e guarde em lugar seguro.</p>
@@ -1845,11 +1890,11 @@
               </div>
 
               <div style="display:flex;gap:6px">
-                <label class="pc-btn pc-btn-secondary pc-btn-sm" style="flex:1;cursor:pointer" data-admin-only>
+                <label class="pc-btn pc-btn-secondary pc-btn-sm" style="flex:1;cursor:pointer" data-no-client>
                   📁 Upload Logo
                   <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display:none" onchange="PhysioCraft.handleWatermarkUpload(event)" />
                 </label>
-                <button class="pc-btn pc-btn-outline pc-btn-sm" onclick="PhysioCraft.clearWatermark()" title="Remover logo" data-admin-only>✕</button>
+                <button class="pc-btn pc-btn-outline pc-btn-sm" onclick="PhysioCraft.clearWatermark()" title="Remover logo" data-no-client>✕</button>
               </div>
 
               <label class="pc-switch-row">
@@ -1904,7 +1949,7 @@
             <span class="pc-label">Fundo do Slide Atual</span>
             <div id="bgSwatches" class="swatch-row"></div>
 
-            <div data-admin-only style="display:flex;flex-direction:column;gap:8px">
+            <div data-no-client style="display:flex;flex-direction:column;gap:8px">
             <span class="pc-label" style="margin-top:8px">Assinatura Profissional (Todos os Slides)</span>
             <input id="brandHandleInput" class="pc-input" />
             <button class="pc-btn pc-btn-outline pc-btn-sm" onclick="PhysioCraft.applyBrandHandle()">Atualizar @ em Todos os Slides</button>
@@ -2092,11 +2137,11 @@
             <p class="pc-card-description" style="margin-top:6px" data-client-only>
               A logo da sua marca já vem configurada pelo administrador. Ligue, desligue e ajuste a posição dela no estúdio, na aba Marca.
             </p>
-            <p class="pc-card-description" style="margin-top:6px" data-admin-only>
+            <p class="pc-card-description" style="margin-top:6px" data-no-client>
               Envie a logo da sua clínica ou assinatura profissional. O estúdio remove fundos brancos automaticamente, evita colisões com o conteúdo e adapta o contraste em cada slide do carrossel.
             </p>
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
-              <label class="pc-btn pc-btn-primary pc-btn-sm" style="cursor:pointer" data-admin-only>
+              <label class="pc-btn pc-btn-primary pc-btn-sm" style="cursor:pointer" data-no-client>
                 📁 Fazer Upload da Logo
                 <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display:none" onchange="PhysioCraft.handleWatermarkUpload(event)" />
               </label>
@@ -2138,12 +2183,12 @@
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
           <div>
             <span class="pc-badge">LOGIN E ACESSO</span>
-            <h2 style="margin-top:10px;font-size:1.3rem">Conectado como <span data-auth-name></span></h2>
+            <h2 style="margin-top:10px;font-size:1.3rem">Conectado como <span data-auth-name></span> <span class="role-chip" data-auth-role></span></h2>
             <p class="pc-card-description" style="margin-top:4px" data-admin-only>O login é pedido sempre que o app abre neste aparelho (ou a cada 30 dias, se você marcou "manter conectado").</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="pc-btn pc-btn-outline pc-btn-sm" onclick="PhysioCraft.changePassword()" data-admin-only>Trocar senha</button>
-            <button class="pc-btn pc-btn-outline pc-btn-sm" onclick="PhysioCraft.newRecoveryCode()" data-admin-only>Novo código de recuperação</button>
+            <button class="pc-btn pc-btn-outline pc-btn-sm" onclick="PhysioCraft.changePassword()" data-no-client>Trocar senha</button>
+            <button class="pc-btn pc-btn-outline pc-btn-sm" onclick="PhysioCraft.newRecoveryCode()" data-user-only>Novo código de recuperação</button>
             <button class="pc-btn pc-btn-secondary pc-btn-sm" onclick="PhysioCraft.logout()">⎋ Sair</button>
           </div>
         </div>
@@ -2162,7 +2207,7 @@
       </div>
 
       <!-- KIT DE MARCA + PERFIS -->
-      <div class="pc-card" style="margin-bottom:24px" data-admin-only>
+      <div class="pc-card" style="margin-bottom:24px" data-no-client>
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px">
           <div>
             <span class="pc-badge">KIT DE MARCA • PERFIS</span>
@@ -2172,7 +2217,7 @@
         </div>
 
         <div class="brand-form">
-          <div class="brand-form-full">
+          <div class="brand-form-full" data-admin-only>
             <label class="pc-label">Perfil</label>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <select id="bkProfile" class="pc-select" style="flex:1 1 200px" onchange="PhysioCraft.loadBrandForm(this.value)"></select>
@@ -2451,10 +2496,26 @@ const CLIENT = (() => {
   } catch (e) { return null; }
 })();
 
+// Conta conectada neste aparelho: cada usuário comum tem os próprios dados ("" = administrador).
+// A sessão é conferida de verdade no login; aqui só escolhe de qual espaço os dados são lidos.
+const USER_NS = (() => {
+  if (CLIENT) return "";
+  try {
+    const k = "pc-auth-session-v1";
+    const raw = sessionStorage.getItem(k) || localStorage.getItem(k);
+    const s = raw && JSON.parse(raw);
+    return s && s.role === "user" && s.exp > Date.now() ? String(s.user || "").replace(/[^a-z0-9._@-]/g, "_") : "";
+  } catch (e) { return ""; }
+})();
+const GLOBAL_KEYS = new Set(["pc-auth-v1", "pc-auth-session-v1", "pc-users-v1", "pc-theme"]);
+
 const SafeStorage = {
   mem: {},
-  // Na cópia do cliente as chaves ganham um prefixo próprio: os dados não se misturam com os do ADMIN
-  _k(key) { return CLIENT ? `cl-${CLIENT.id}:${key}` : key; },
+  // Cópia do cliente: prefixo próprio. Usuário comum: prefixo da conta (os dados não se misturam com os do ADMIN)
+  _k(key) {
+    const base = CLIENT ? `cl-${CLIENT.id}:` : "";
+    return base + (USER_NS && !GLOBAL_KEYS.has(key) ? `u-${USER_NS}:` : "") + key;
+  },
   lastError: null,
   _available: null,
   // false quando o navegador bloqueia o armazenamento (visualizador de arquivos de apps,
@@ -2567,6 +2628,15 @@ const BrandProfiles = {
     return { active: "default", profiles: [JSON.parse(JSON.stringify(BRAND_DEFAULT_PROFILE)), integ, student] };
   },
 
+  // Usuário comum: começa com uma marca só dele (os perfis do administrador não aparecem)
+  seedUser() {
+    let name = "";
+    try { const u = (JSON.parse(localStorage.getItem("pc-users-v1") || "[]") || []).find((x) => String(x.user).replace(/[^a-z0-9._@-]/g, "_") === USER_NS); name = (u && u.name) || ""; } catch (e) {}
+    const p = JSON.parse(JSON.stringify(BRAND_DEFAULT_PROFILE));
+    Object.assign(p, { id: "meu", label: "Minha marca", name: name || "Minha marca", wordmark: [name || "Minha marca", ""], tagline: "", handle: "@seuperfil", whatsapp: "", cta: "", ownerName: (name || "").split(" ")[0], hashtags: ["#fisioterapia", "#saude", "#movimento"] });
+    return { active: "meu", profiles: [p] };
+  },
+
   load() {
     if (CLIENT) {
       // Cópia do cliente: só a marca definida pelo ADMIN, sem edição
@@ -2577,6 +2647,7 @@ const BrandProfiles = {
     }
     let d = null;
     try { d = JSON.parse(SafeStorage.get(BRAND_KEY) || "null"); } catch (e) { d = null; }
+    if (USER_NS && (!d || !Array.isArray(d.profiles) || !d.profiles.length)) d = this.seedUser();
     if (!d || !Array.isArray(d.profiles) || !d.profiles.length) d = this.seed();
     // Renomeação PhysioCraft → BMStudio: atualiza o perfil padrão salvo em versões anteriores
     const def = d.profiles.find(p => p.id === "default");
@@ -7705,7 +7776,8 @@ function cardPalette(base, inkOverride) {
       if (!rx.test(source)) throw new Error("Este arquivo não é o BMStudio desta versão. Escolha o index.html atual do app.");
       if (!/<script id="bmClientConfig" type="application\/json">\s*null\s*<\/script>/.test(source)) throw new Error("O arquivo escolhido já é uma cópia de cliente. Escolha o index.html do ADMIN.");
       const json = JSON.stringify(cfg).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
-      return source.replace(rx, (m, a, b) => a + json + b);
+      return source.replace(rx, (m, a, b) => a + json + b)
+        .replace(/(<script id="bmAdminCred" type="application\/json">)[\s\S]*?(<\/script>)/, "$1null$2");
     },
     async generateClientCopy(sourceText) {
       const templates = document.querySelectorAll("#ccTemplates input:checked").length;
@@ -7758,8 +7830,17 @@ function cardPalette(base, inkOverride) {
    Cópia do cliente: usuário e senha definidos pelo ADMIN ao gerar a cópia.
    Sem servidor: a senha nunca fica salva, só um "resumo" (PBKDF2 com sal).
 ===================================================================== */
-const AUTH_KEY = "pc-auth-v1";
+const AUTH_KEY = "pc-auth-v1";            // conta única das versões anteriores (migrada para usuário comum)
 const AUTH_SESSION_KEY = "pc-auth-session-v1";
+const USERS_KEY = "pc-users-v1";          // contas de usuários comuns deste aparelho
+// Administrador do site: credencial fixa gravada no arquivo (só o resumo criptografado da senha)
+const ADMIN_CRED = (() => {
+  try {
+    const el = document.getElementById("bmAdminCred");
+    const c = el && JSON.parse(el.textContent || "null");
+    return c && c.user && c.hash && c.salt ? c : null;
+  } catch (e) { return null; }
+})();
 const Auth = {
   // ---------- criptografia ----------
   b64(buf) { return btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(buf)))); },
@@ -7811,43 +7892,68 @@ const Auth = {
     return (await this.derive(pass, cred.salt, cred.algo, cred.iter)) === cred.hash;
   },
   normUser(u) { return String(u || "").trim().toLowerCase(); },
-
-  // ---------- conta ----------
-  isClient() { return typeof CLIENT !== "undefined" && !!CLIENT; },
-  account() {
-    if (this.isClient()) return CLIENT.login && CLIENT.login.hash ? Object.assign({ name: CLIENT.clientName }, CLIENT.login) : null;
-    try { const a = JSON.parse(SafeStorage.get(AUTH_KEY) || "null"); return a && a.hash ? a : null; } catch (e) { return null; }
-  },
-  saveAccount(a) { return SafeStorage.set(AUTH_KEY, JSON.stringify(a)); },
-  // Sessão assinada com o resumo da senha: trocar a senha encerra as sessões antigas
-  sessKey() { return SafeStorage._k(AUTH_SESSION_KEY); },
-  async sessionSig(acc, exp) { return this.sha256js(`${acc.user}|${exp}|${acc.hash}`); },
-  async startSession(acc, remember) {
-    const exp = Date.now() + (remember ? 30 : 1) * 24 * 3600 * 1000;
-    const s = JSON.stringify({ user: acc.user, exp, sig: await this.sessionSig(acc, exp) });
-    try { (remember ? localStorage : sessionStorage).setItem(this.sessKey(), s); } catch (e) { this._memSession = s; }
-    if (remember) { try { sessionStorage.removeItem(this.sessKey()); } catch (e) {} }
-  },
-  async validSession(acc) {
-    let raw = null;
-    try { raw = sessionStorage.getItem(this.sessKey()) || localStorage.getItem(this.sessKey()); } catch (e) { raw = this._memSession || null; }
-    if (!raw && this._memSession) raw = this._memSession;
-    if (!raw) return false;
-    try {
-      const s = JSON.parse(raw);
-      return s.user === acc.user && s.exp > Date.now() && s.sig === await this.sessionSig(acc, s.exp);
-    } catch (e) { return false; }
-  },
-  endSession() {
-    this._memSession = null;
-    try { localStorage.removeItem(this.sessKey()); sessionStorage.removeItem(this.sessKey()); } catch (e) {}
-  },
   recoveryCode() {
     const a = new Uint8Array(10); crypto.getRandomValues(a);
     const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     const s = Array.from(a).map(v => abc[v % abc.length]).join("") + Array.from(a.slice(0, 2)).map(v => abc[(v >> 3) % abc.length]).join("");
     return s.match(/.{4}/g).join("-");
-  }
+  },
+  // ---------- armazenamento das contas (fora do espaço de dados de cada usuário) ----------
+  gk(key) { return typeof CLIENT !== "undefined" && CLIENT ? `cl-${CLIENT.id}:${key}` : key; },
+  gget(key) { try { return localStorage.getItem(this.gk(key)); } catch (e) { return null; } },
+  gset(key, val) { try { localStorage.setItem(this.gk(key), val); return true; } catch (e) { return false; } },
+  isClient() { return typeof CLIENT !== "undefined" && !!CLIENT; },
+  users() {
+    let list = [];
+    try { list = JSON.parse(this.gget(USERS_KEY) || "[]"); } catch (e) { list = []; }
+    if (!Array.isArray(list)) list = [];
+    // Conta criada nas versões anteriores (que entrava como admin) vira usuário comum
+    try {
+      const legacy = JSON.parse(this.gget(AUTH_KEY) || "null");
+      if (legacy && legacy.hash && !list.some((u) => u.user === legacy.user)) {
+        list.push(Object.assign({}, legacy, { legacy: true }));
+        this.saveUsers(list);
+      }
+    } catch (e) {}
+    return list;
+  },
+  saveUsers(list) { return this.gset(USERS_KEY, JSON.stringify(list)); },
+  findUser(user) { const u = this.normUser(user); return this.users().find((x) => x.user === u) || null; },
+  isAdminUser(user) { return !!ADMIN_CRED && this.normUser(user) === ADMIN_CRED.user; },
+  // ---------- sessão (assinada com o resumo da senha: trocar a senha encerra as antigas) ----------
+  sessKey() { return this.gk(AUTH_SESSION_KEY); },
+  sig(role, user, exp, hash) { return this.sha256js(`${role}|${user}|${exp}|${hash}`); },
+  readSession() {
+    let raw = null;
+    try { raw = sessionStorage.getItem(this.sessKey()) || localStorage.getItem(this.sessKey()); } catch (e) { raw = this._memSession || null; }
+    try { return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  },
+  startSession(role, cred, remember) {
+    const exp = Date.now() + (remember ? 30 : 1) * 24 * 3600 * 1000;
+    const s = JSON.stringify({ role, user: cred.user, exp, sig: this.sig(role, cred.user, exp, cred.hash) });
+    try {
+      sessionStorage.removeItem(this.sessKey()); localStorage.removeItem(this.sessKey());
+      (remember ? localStorage : sessionStorage).setItem(this.sessKey(), s);
+    } catch (e) { this._memSession = s; }
+  },
+  // Sessão válida → { role, cred } ; senão null
+  current() {
+    const s = this.readSession();
+    if (!s || !s.user || !(s.exp > Date.now())) return null;
+    if (this.isClient()) {
+      const c = CLIENT.login;
+      return c && s.role === "client" && s.user === c.user && s.sig === this.sig("client", c.user, s.exp, c.hash) ? { role: "client", cred: Object.assign({ name: CLIENT.clientName }, c) } : null;
+    }
+    if (s.role === "admin") return ADMIN_CRED && s.user === ADMIN_CRED.user && s.sig === this.sig("admin", s.user, s.exp, ADMIN_CRED.hash) ? { role: "admin", cred: ADMIN_CRED } : null;
+    const u = this.findUser(s.user);
+    return u && s.role === "user" && s.sig === this.sig("user", u.user, s.exp, u.hash) ? { role: "user", cred: u } : null;
+  },
+  endSession() {
+    this._memSession = null;
+    try { localStorage.removeItem(this.sessKey()); sessionStorage.removeItem(this.sessKey()); } catch (e) {}
+  },
+  // Espaço de dados de cada conta neste aparelho ("" = administrador)
+  nsOf(role, user) { return role === "user" ? String(user || "").replace(/[^a-z0-9._@-]/g, "_") : ""; }
 };
 
 (function () {
@@ -7855,22 +7961,31 @@ const Auth = {
   const $ = (id) => document.getElementById(id);
   const root = document.documentElement;
   let fails = 0, lockUntil = 0;
+  let current = null;   // { role, cred }
 
   const unlock = () => {
     root.classList.remove("auth-pending");
     const ov = $("authOverlay");
     if (ov) ov.hidden = true;
-    P.renderAuthUi && P.renderAuthUi();
+    P.applyRole && P.applyRole();
   };
+  // Troca de conta: recarrega para abrir os dados da conta certa
+  const needsReload = (role, user) => Auth.nsOf(role, user) !== (typeof USER_NS !== "undefined" ? USER_NS : "");
 
   Object.assign(P, {
-    authUser() { const a = Auth.account(); return a ? (a.name || a.user) : ""; },
-    renderAuthUi() {
-      const a = Auth.account();
-      const name = a ? (a.name || a.user) : "";
-      document.querySelectorAll("[data-auth-name]").forEach(el => { el.textContent = name; });
-      document.querySelectorAll("[data-auth-only]").forEach(el => { el.hidden = !a; });
+    role() { return current ? current.role : (Auth.isClient() ? "client" : "user"); },
+    isAdmin() { return !!current && current.role === "admin"; },
+    authUser() { return current ? (current.cred.name || current.cred.user) : ""; },
+    applyRole() {
+      const r = this.role();
+      document.body.classList.toggle("role-admin", r === "admin");
+      document.body.classList.toggle("role-user", r === "user");
+      const name = this.authUser();
+      document.querySelectorAll("[data-auth-name]").forEach((el) => { el.textContent = name; });
+      document.querySelectorAll("[data-auth-only]").forEach((el) => { el.hidden = !current; });
+      document.querySelectorAll("[data-auth-role]").forEach((el) => { el.textContent = r === "admin" ? "Administrador" : r === "client" ? "Cliente" : "Usuário"; });
     },
+    renderAuthUi() { this.applyRole(); },
     showAuth(mode, msg = "") {
       const ov = $("authOverlay");
       root.classList.add("auth-pending");
@@ -7879,34 +7994,36 @@ const Auth = {
       $("authBrand").innerHTML = client
         ? `<b>${escXml(BRAND.wordmark[0] || BRAND.name)}</b><span>${escXml(BRAND.wordmark[1] || "")}</span>`
         : `<span class="auth-logo">${SITE_BRAND.sized("horizontalDark", 52, "auth")}</span>`;
-      ["authLogin", "authSetup", "authRecover", "authCode"].forEach(id => { $(id).hidden = true; });
-      const box = { login: "authLogin", setup: "authSetup", recover: "authRecover", code: "authCode" }[mode];
+      ["authLogin", "authSetup", "authRecover", "authCode", "authAdminGen", "authAdminOut"].forEach((id) => { const e = $(id); if (e) e.hidden = true; });
+      const box = { login: "authLogin", setup: "authSetup", recover: "authRecover", code: "authCode", admingen: "authAdminGen", adminout: "authAdminOut" }[mode];
       $(box).hidden = false;
       $("authMsg").textContent = msg;
       $("authMsg").className = "auth-msg" + (msg ? " show" : "");
+      document.querySelectorAll("[data-auth-noclient]").forEach((e) => { e.hidden = client; });
       $("authForgot").textContent = client ? "Esqueceu a senha? Fale com quem enviou este app." : "Esqueci a senha";
       $("authForgot").disabled = client;
-      if (mode === "login") {
-        $("authTitle").textContent = client ? `Entrar • ${CLIENT.clientName}` : "Entrar como administrador";
-        setTimeout(() => { const u = $("authUser"); if (u && !u.value) u.focus(); else if ($("authPass")) $("authPass").focus(); }, 50);
-      } else if (mode === "setup") {
-        $("authTitle").textContent = "Criar o acesso do administrador";
-        setTimeout(() => $("authSetupName").focus(), 50);
-      } else if (mode === "recover") {
-        $("authTitle").textContent = "Recuperar o acesso";
-      } else {
-        $("authTitle").textContent = "Guarde o seu código de recuperação";
-      }
+      const titles = { login: client ? `Entrar • ${CLIENT.clientName}` : "Entrar", setup: "Criar sua conta", recover: "Recuperar o acesso", code: "Guarde o seu código de recuperação", admingen: "Código do administrador", adminout: "Envie este código" };
+      $("authTitle").textContent = titles[mode];
+      const focus = { login: "authUser", setup: "authSetupName", recover: "authRecUser", admingen: "authAdmName" }[mode];
+      if (focus) setTimeout(() => { const u = $(focus); if (u && !u.value) u.focus(); else if (mode === "login") $("authPass").focus(); }, 50);
     },
     async authSubmitLogin(e) {
       if (e) e.preventDefault();
       if (Date.now() < lockUntil) { this.showAuth("login", `Muitas tentativas. Aguarde ${Math.ceil((lockUntil - Date.now()) / 1000)} s.`); return; }
-      const acc = Auth.account();
       const user = $("authUser").value, pass = $("authPass").value;
+      const remember = $("authRemember").checked;
       $("authGo").disabled = true;
-      const ok = await Auth.check(acc, user, pass);
+      let role = null, cred = null;
+      if (Auth.isClient()) {
+        if (await Auth.check(CLIENT.login, user, pass)) { role = "client"; cred = CLIENT.login; }
+      } else if (Auth.isAdminUser(user)) {
+        if (await Auth.check(ADMIN_CRED, user, pass)) { role = "admin"; cred = ADMIN_CRED; }
+      } else {
+        const u = Auth.findUser(user);
+        if (u && (await Auth.check(u, user, pass))) { role = "user"; cred = u; }
+      }
       $("authGo").disabled = false;
-      if (!ok) {
+      if (!role) {
         fails++;
         if (fails >= 5) { lockUntil = Date.now() + 30000; fails = 0; }
         $("authPass").value = "";
@@ -7914,15 +8031,33 @@ const Auth = {
         return;
       }
       fails = 0;
-      await Auth.startSession(acc, $("authRemember").checked);
+      Auth.startSession(role, cred, remember);
       $("authPass").value = "";
+      if (role === "user" && cred.legacy && !cred.migrated) this.migrateLegacyData(cred);
+      if (needsReload(role, cred.user)) { location.reload(); return; }
+      current = { role, cred };
       unlock();
+    },
+    // Dados de quem já usava o app antes das contas separadas: copia para o espaço da conta
+    migrateLegacyData(cred) {
+      try {
+        const ns = "u-" + Auth.nsOf("user", cred.user) + ":";
+        const global = new Set([AUTH_KEY, AUTH_SESSION_KEY, USERS_KEY, "pc-theme"]);
+        if (!localStorage.getItem(ns + "pc-project-v1") && !localStorage.getItem(ns + "pc-library-v1")) {
+          const keys = []; for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+          keys.filter((k) => /^pc-/.test(k) && !global.has(k) && k !== "pc-brand-profiles-v1").forEach((k) => localStorage.setItem(ns + k, localStorage.getItem(k)));
+        }
+      } catch (e) { console.warn("[Login] Migração de dados", e); }
+      const list = Auth.users(); const u = list.find((x) => x.user === cred.user);
+      if (u) { u.migrated = true; Auth.saveUsers(list); }
     },
     async authSubmitSetup(e) {
       if (e) e.preventDefault();
-      const name = $("authSetupName").value.trim(), user = $("authSetupUser").value.trim();
+      const name = $("authSetupName").value.trim(), user = Auth.normUser($("authSetupUser").value);
       const p1 = $("authSetupPass").value, p2 = $("authSetupPass2").value;
       if (!name || !user) return this.showAuth("setup", "Preencha o seu nome e o usuário.");
+      if (!/^[a-z0-9._@-]{3,40}$/.test(user)) return this.showAuth("setup", "Usuário: 3 a 40 caracteres, sem espaços (letras, números, ponto, hífen, @).");
+      if (Auth.isAdminUser(user) || Auth.findUser(user)) return this.showAuth("setup", "Este usuário já existe. Escolha outro ou entre com ele.");
       if (p1.length < 6) return this.showAuth("setup", "A senha precisa de pelo menos 6 caracteres.");
       if (p1 !== p2) return this.showAuth("setup", "As senhas não são iguais.");
       $("authSetupGo").disabled = true;
@@ -7931,9 +8066,11 @@ const Auth = {
       const rec = await Auth.makeCred("recovery", code.replace(/-/g, ""));
       const acc = Object.assign(cred, { name, createdAt: new Date().toISOString(), recSalt: rec.salt, recHash: rec.hash, recAlgo: rec.algo, recIter: rec.iter });
       $("authSetupGo").disabled = false;
-      if (!Auth.saveAccount(acc)) return this.showAuth("setup", "O navegador não deixou salvar o acesso (armazenamento bloqueado).");
-      await Auth.startSession(acc, true);
-      ["authSetupPass", "authSetupPass2"].forEach(id => { $(id).value = ""; });
+      const list = Auth.users(); list.push(acc);
+      if (!Auth.saveUsers(list)) return this.showAuth("setup", "O navegador não deixou salvar a conta (armazenamento bloqueado).");
+      Auth.startSession("user", acc, true);
+      ["authSetupPass", "authSetupPass2"].forEach((id) => { $(id).value = ""; });
+      this._afterCode = () => { if (needsReload("user", acc.user)) location.reload(); else { current = { role: "user", cred: acc }; unlock(); } };
       this.showRecoveryCode(code);
     },
     showRecoveryCode(code) {
@@ -7941,47 +8078,78 @@ const Auth = {
       $("authCodeValue").textContent = code;
       this.showAuth("code");
     },
-    authCopyCode() { this.copyText(this._recCode || "").then(ok => this.notify(ok ? "Código copiado." : "Anote o código manualmente.", !ok)); },
+    authCopyCode() { this.copyText(this._recCode || "").then((ok) => this.notify(ok ? "Código copiado." : "Anote o código manualmente.", !ok)); },
     authDownloadCode() {
-      const txt = `${BRAND.name} • Código de recuperação do administrador\n\n${this._recCode}\n\nGuarde em lugar seguro. Ele serve para criar uma nova senha se você esquecer a atual.\n`;
-      this.downloadBlob(new Blob([txt], { type: "text/plain" }), `${BRAND.fileSlug}-codigo-recuperacao.txt`);
+      const txt = `BMStudio • Código de recuperação\n\n${this._recCode}\n\nGuarde em lugar seguro. Ele serve para criar uma nova senha se você esquecer a atual.\n`;
+      this.downloadBlob(new Blob([txt], { type: "text/plain" }), `bmstudio-codigo-recuperacao.txt`);
     },
-    authCodeDone() { this._recCode = null; unlock(); },
+    authCodeDone() { this._recCode = null; const f = this._afterCode; this._afterCode = null; if (f) f(); else unlock(); },
     async authSubmitRecover(e) {
       if (e) e.preventDefault();
-      const acc = Auth.account();
+      const user = $("authRecUser").value;
+      if (Auth.isAdminUser(user)) return this.showAuth("recover", "A senha do administrador fica gravada no site. Gere um novo código do administrador (link na tela de entrar) e envie para atualizarmos o site.");
+      const acc = Auth.findUser(user);
       const code = $("authRecCode").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
       const p1 = $("authRecPass").value, p2 = $("authRecPass2").value;
       if (p1.length < 6) return this.showAuth("recover", "A nova senha precisa de pelo menos 6 caracteres.");
       if (p1 !== p2) return this.showAuth("recover", "As senhas não são iguais.");
       const ok = acc && acc.recHash && (await Auth.derive(code, acc.recSalt, acc.recAlgo, acc.recIter)) === acc.recHash;
-      if (!ok) return this.showAuth("recover", "Código de recuperação incorreto.");
+      if (!ok) return this.showAuth("recover", "Usuário ou código de recuperação incorreto.");
+      const list = Auth.users(); const u = list.find((x) => x.user === acc.user);
       const cred = await Auth.makeCred(acc.user, p1);
       const newCode = Auth.recoveryCode();
       const rec = await Auth.makeCred("recovery", newCode.replace(/-/g, ""));
-      Object.assign(acc, cred, { recSalt: rec.salt, recHash: rec.hash, recAlgo: rec.algo, recIter: rec.iter });
-      Auth.saveAccount(acc);
-      await Auth.startSession(acc, true);
-      ["authRecCode", "authRecPass", "authRecPass2"].forEach(id => { $(id).value = ""; });
+      Object.assign(u, cred, { recSalt: rec.salt, recHash: rec.hash, recAlgo: rec.algo, recIter: rec.iter });
+      Auth.saveUsers(list);
+      Auth.startSession("user", u, true);
+      ["authRecCode", "authRecPass", "authRecPass2"].forEach((id) => { $(id).value = ""; });
       this.notify("Senha trocada. Um novo código de recuperação foi criado: guarde-o.");
+      this._afterCode = () => { if (needsReload("user", u.user)) location.reload(); else { current = { role: "user", cred: u }; unlock(); } };
       this.showRecoveryCode(newCode);
     },
+    // ---------- Código do administrador (o dono do site gera e envia para gravar no site) ----------
+    async authSubmitAdminGen(e) {
+      if (e) e.preventDefault();
+      const name = $("authAdmName").value.trim(), user = Auth.normUser($("authAdmUser").value);
+      const p1 = $("authAdmPass").value, p2 = $("authAdmPass2").value;
+      if (!name || !/^[a-z0-9._@-]{3,40}$/.test(user)) return this.showAuth("admingen", "Preencha o nome e um usuário (3 a 40 caracteres, sem espaços).");
+      if (p1.length < 8) return this.showAuth("admingen", "Use uma senha forte, com pelo menos 8 caracteres.");
+      if (p1 !== p2) return this.showAuth("admingen", "As senhas não são iguais.");
+      $("authAdmGo").disabled = true;
+      const cred = await Auth.makeCred(user, p1);
+      const code = Auth.recoveryCode();
+      const rec = await Auth.makeCred("recovery", code.replace(/-/g, ""));
+      $("authAdmGo").disabled = false;
+      const payload = { name, user: cred.user, salt: cred.salt, algo: cred.algo, iter: cred.iter, hash: cred.hash, recSalt: rec.salt, recHash: rec.hash, recAlgo: rec.algo, recIter: rec.iter, createdAt: new Date().toISOString() };
+      $("authAdmCode").value = "BMSADMIN-" + btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+      ["authAdmPass", "authAdmPass2"].forEach((id) => { $(id).value = ""; });
+      this.showAuth("adminout");
+    },
+    authCopyAdminCode() { this.copyText($("authAdmCode").value).then((ok) => this.notify(ok ? "Código copiado. Cole na conversa com o Claude." : "Selecione o código e copie manualmente.", !ok)); },
     authTogglePass(btn) {
       const inp = btn.parentElement.querySelector("input");
       inp.type = inp.type === "password" ? "text" : "password";
       btn.textContent = inp.type === "password" ? "👁" : "🙈";
     },
     logout() {
+      const wasUser = current && current.role === "user";
       Auth.endSession();
       this.flushCommit && this.flushCommit();
+      if (wasUser || (typeof USER_NS !== "undefined" && USER_NS)) { location.reload(); return; }
+      current = null;
+      this.applyRole();
       const u = $("authUser");
-      if (u) u.value = (Auth.account() || {}).user || "";
+      if (u) u.value = "";
       this.showAuth("login", "Você saiu. Entre de novo para continuar.");
     },
-    // ---------- área do ADMIN: trocar senha / novo código ----------
+    // ---------- Login e acesso: trocar senha / novo código (usuário comum) ----------
     async changePassword() {
-      const acc = Auth.account();
-      if (!acc || Auth.isClient()) return;
+      if (!current || current.role === "client") return;
+      if (current.role === "admin") {
+        this.notify("A senha do administrador fica gravada no site: para trocar, saia, toque em “Sou o administrador: gerar código” e envie o novo código para atualizarmos o site.");
+        return;
+      }
+      const acc = current.cred;
       const cur = await this.promptDialog("Senha atual", "", "Continuar", { password: true });
       if (cur == null) return;
       if (!(await Auth.check(acc, acc.user, cur))) { this.notify("Senha atual incorreta.", true); return; }
@@ -7990,21 +8158,26 @@ const Auth = {
       if (p1.length < 6) { this.notify("A senha precisa de pelo menos 6 caracteres.", true); return; }
       const p2 = await this.promptDialog("Repita a nova senha", "", "Trocar senha", { password: true });
       if (p2 !== p1) { this.notify("As senhas não são iguais.", true); return; }
-      Object.assign(acc, await Auth.makeCred(acc.user, p1));
-      Auth.saveAccount(acc);
-      await Auth.startSession(acc, true);
+      const list = Auth.users(); const u = list.find((x) => x.user === acc.user);
+      Object.assign(u, await Auth.makeCred(acc.user, p1));
+      Auth.saveUsers(list);
+      Auth.startSession("user", u, true);
+      current = { role: "user", cred: u };
       this.notify("Senha trocada.");
     },
     async newRecoveryCode() {
-      const acc = Auth.account();
-      if (!acc || Auth.isClient()) return;
+      if (!current || current.role !== "user") return;
+      const acc = current.cred;
       const cur = await this.promptDialog("Confirme a sua senha", "", "Gerar novo código", { password: true });
       if (cur == null) return;
       if (!(await Auth.check(acc, acc.user, cur))) { this.notify("Senha incorreta.", true); return; }
       const code = Auth.recoveryCode();
       const rec = await Auth.makeCred("recovery", code.replace(/-/g, ""));
-      Object.assign(acc, { recSalt: rec.salt, recHash: rec.hash, recAlgo: rec.algo, recIter: rec.iter });
-      Auth.saveAccount(acc);
+      const list = Auth.users(); const u = list.find((x) => x.user === acc.user);
+      Object.assign(u, { recSalt: rec.salt, recHash: rec.hash, recAlgo: rec.algo, recIter: rec.iter });
+      Auth.saveUsers(list);
+      current = { role: "user", cred: u };
+      this._afterCode = null;
       this.showRecoveryCode(code);
     }
   });
@@ -8023,19 +8196,40 @@ const Auth = {
     };
   }
 
+  // Funções só do administrador: para o usuário comum, avisam em vez de executar
+  const ADMIN_FNS = ["openClientCopy", "generateClientCopy", "importEvidence", "resetEvidence", "newBrandProfile", "deleteBrandProfile", "switchProfile"];
+  ADMIN_FNS.forEach((name) => {
+    const orig = P[name];
+    if (typeof orig !== "function") return;
+    P[name] = function (e) {
+      if (!Auth.isClient() && !P.isAdmin()) {
+        if (e && e.target && e.target.type === "file") e.target.value = "";
+        this.notify("Disponível só para o administrador do site.", true);
+        return;
+      }
+      return orig.apply(this, arguments);
+    };
+  });
+
   async function start() {
     try {
-      const acc = Auth.account();
-      if (!acc) {
-        if (Auth.isClient()) return unlock();            // cópia sem login exigido
-        if (!SafeStorage.available()) return unlock();   // visualizador sem armazenamento: não há onde guardar o acesso
-        return P.showAuth("setup");
+      current = Auth.current();
+      if (current) {
+        if (needsReload(current.role, current.cred.user)) { location.reload(); return; }
+        return unlock();
       }
-      if (await Auth.validSession(acc)) return unlock();
-      $("authUser").value = acc.user;
+      if (Auth.isClient()) {
+        if (!(CLIENT.login && CLIENT.login.hash)) { current = null; return unlock(); }   // cópia sem login exigido
+        $("authUser").value = CLIENT.login.user || "";
+        return P.showAuth("login");
+      }
+      if (!SafeStorage.available()) { current = null; return unlock(); }   // visualizador sem armazenamento: modo usuário, sem login
+      Auth.endSession();   // sessão inválida ou de versão antiga
+      if (!ADMIN_CRED && !Auth.users().length) return P.showAuth("setup");
       P.showAuth("login");
     } catch (e) {
-      console.error("[Login] Falha; liberando o app.", e);
+      console.error("[Login] Falha; liberando o app em modo usuário.", e);
+      current = null;
       unlock();
     }
   }
