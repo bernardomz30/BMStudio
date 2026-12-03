@@ -1264,6 +1264,10 @@
     [data-install][hidden] { display: none !important; }
     .install-chip { border-color: var(--pc-cyan); color: var(--pc-cyan); font-weight: 700; }
     @media (display-mode: standalone) { body { overscroll-behavior-y: none; } }
+
+    /* Marca do site na barra lateral: cores fixas do BMStudio (não seguem o perfil) */
+    .site-brand-fixed { color: #F3F6FA !important; }
+    .site-brand-fixed span { color: #16C6D5 !important; }
   </style>
   <!-- Configuração da cópia para cliente: "null" no arquivo do ADMIN -->
   <script id="bmClientConfig" type="application/json">null</script>
@@ -1328,10 +1332,11 @@
   <!-- SIDEBAR -->
   <aside class="pc-sidebar">
     <div class="pc-brand" onclick="PhysioCraft.navigate('home')">
-      <span class="pc-brand-icon" data-brand="icon"></span>
+      <!-- Nome e slogan do site: fixos, não mudam com o perfil de marca selecionado -->
+      <span class="pc-brand-icon"><svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 128 128" aria-hidden="true"><defs><linearGradient id="sbGradFixed" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#16C6D5"/><stop offset="100%" stop-color="#2864E8"/></linearGradient></defs><rect width="128" height="128" rx="30" fill="#1B2D48"/><path d="M85 35C73 20 51 20 36 33C16 50 20 83 40 96C54 106 75 101 87 87" stroke="url(#sbGradFixed)" stroke-width="11" fill="none" stroke-linecap="round"/><path d="M40 53Q61 39 84 55" stroke="#16C6D5" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M39 72Q61 59 83 74" stroke="#2864E8" stroke-width="6" fill="none" stroke-linecap="round"/><circle cx="87" cy="87" r="6" fill="#16C6D5"/></svg></span>
       <div>
-        <div class="pc-brand-name" data-brand="wordmark"></div>
-        <div class="pc-tagline" data-brand="tagline"></div>
+        <div class="pc-brand-name site-brand-fixed">BM<span>Studio</span></div>
+        <div class="pc-tagline">DESIGN MEETS MOVEMENT</div>
         <div id="clientChip" class="client-chip" hidden></div>
       </div>
     </div>
