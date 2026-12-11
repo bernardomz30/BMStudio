@@ -1704,8 +1704,9 @@
               <div class="ev-box">
                 <label class="pc-switch-row" style="justify-content:flex-start;gap:8px">
                   <input id="aiUseEvidence" type="checkbox" checked />
-                  <span>📚 Citar a biblioteca de evidências (<span id="evidenceCount">0</span> artigos)</span>
+                  <span>📚 Mostrar as referências da biblioteca (<span id="evidenceCount">0</span> artigos)</span>
                 </label>
+                <p class="box-hint" style="margin:0">A biblioteca sempre alimenta o conteúdo quando há artigo sobre o tema. Desmarcado: os achados entram nos slides, mas sem autores, revista e referências.</p>
                 <div id="evidencePreview" class="ev-preview"></div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap" data-admin-only>
                   <label class="pc-btn pc-btn-outline pc-btn-sm" style="cursor:pointer;padding:4px 9px;font-size:10px">
@@ -6289,6 +6290,7 @@ const PhysioCraft = {
   buildLocalCarouselPlan(prompt, count, opts = {}) {
     const article = opts.article || null;
     const evidence = (opts.evidence || []).filter(Boolean);
+    const cite = opts.cite !== false;   // false: usa os achados, mas sem mostrar referências
     const raw = prompt.trim() || (article ? article.subtema : "");
     const T = raw.charAt(0).toUpperCase() + raw.slice(1);
     // No meio da frase, "Dor no joelho" vira "dor no joelho" (siglas como "LCA" ficam como estão)
@@ -6396,8 +6398,8 @@ const PhysioCraft = {
           badge: k === 0 ? (structure === "mito" ? "VERDADE" : "O QUE DIZ A CIÊNCIA") : "MAIS EVIDÊNCIA",
           title: k === 0 ? (structure === "3u" ? "O que a ciência mostra" : middle[slot].title) : "O que mais a ciência mostra",
           body: art.achado,
-          highlight: Evidence.cite(art),
-          isCite: true
+          highlight: cite ? Evidence.cite(art) : (k === 0 ? "Baseado em evidências científicas." : "A ciência aponta o mesmo caminho."),
+          isCite: cite
         };
       });
     }
@@ -6437,7 +6439,7 @@ const PhysioCraft = {
       artigo: `O que diz a ciência sobre ${topic}?`
     };
     let refLine = "";
-    if (used.length) {
+    if (used.length && cite) {
       refLine = used.length === 1
         ? `\n\n📚 Referência: ${Evidence.ref(used[0])}`
         : `\n\n📚 Referências:\n${used.map((a, i) => `${i + 1}. ${Evidence.ref(a)}`).join("\n")}`;
@@ -6636,7 +6638,13 @@ const PhysioCraft = {
 
   // Decide quais artigos da biblioteca entram, conforme tema, área e estrutura
   pickEvidence(prompt, area, structure) {
-    if (!document.getElementById("aiUseEvidence").checked) return { evidence: [], article: null, reason: "off" };
+    // A biblioteca sempre alimenta o conteúdo; a caixa só decide se as referências aparecem
+    const cite = document.getElementById("aiUseEvidence").checked;
+    const r = this._pickEvidence(prompt, area, structure);
+    r.cite = cite || structure === "artigo";   // post de artigo sempre mostra a fonte
+    return r;
+  },
+  _pickEvidence(prompt, area, structure) {
     if (structure === "artigo") {
       const pick = document.getElementById("aiArticlePick").value;
       const ref = document.getElementById("aiArticleRef").value;
@@ -6673,13 +6681,14 @@ const PhysioCraft = {
       area, structure,
       ref: document.getElementById("aiArticleRef").value,
       evidence: ev.evidence,
-      article: ev.article
+      article: ev.article,
+      cite: ev.cite
     });
     const n = this.applyCarouselPlan(plan);
     const blanks = this.state.slides.reduce((acc, s) => acc + s.elements.filter(e => /\[[^\]]+\]/.test(e.text || "")).length, 0);
     const parts = [`✓ Carrossel gerado (${n} slides).`];
-    if (plan.used && plan.used.length) parts.push(`📚 ${plan.used.length} artigo(s) da biblioteca citado(s).`);
-    else if (ev.reason === "none") parts.push("Nenhum artigo da biblioteca combina com o tema: sem citação.");
+    if (plan.used && plan.used.length) parts.push(ev.cite ? `📚 ${plan.used.length} artigo(s) da biblioteca citado(s).` : `📚 Conteúdo baseado em ${plan.used.length} artigo(s) da biblioteca (referências ocultas).`);
+    else if (ev.reason === "none") parts.push("Nenhum artigo da biblioteca combina com o tema: conteúdo geral, sem citação.");
     if (blanks) parts.push(`Preencha ${blanks} campo(s) entre [colchetes].`);
     parts.push("Revise antes de publicar.");
     this.setStatus("aiCarouselStatus", parts.join(" "), false, false);
@@ -6734,16 +6743,15 @@ const PhysioCraft = {
       });
       box.appendChild(ol);
     };
-    if (ev.reason === "off") return line("A biblioteca não será usada neste carrossel.");
     if (ev.reason === "area") return line("A biblioteca atual é de fisioterapia; ela não é usada para esta área.");
     if (structure === "artigo") {
       if (ev.article) return list([ev.article], "Artigo usado no post:");
       if (ev.reason === "external") return line("Usando a referência digitada (artigo fora da biblioteca): preencha os achados.");
       return line(prompt ? "Nenhum artigo da biblioteca combina com o tema. Escolha um na lista abaixo." : "Escolha um artigo na lista abaixo ou digite um tema.");
     }
-    if (!prompt) return line("Digite o tema para ver quais artigos serão citados.");
-    if (!ev.evidence.length) return line("Nenhum artigo da biblioteca combina com este tema: o carrossel sai sem citação.");
-    list(ev.evidence, "Vai citar:");
+    if (!prompt) return line("Digite o tema para ver quais artigos da biblioteca serão usados.");
+    if (!ev.evidence.length) return line("Nenhum artigo da biblioteca combina com este tema: o carrossel sai com conteúdo geral, sem citação.");
+    list(ev.evidence, ev.cite ? "Vai usar e citar:" : "Vai usar no conteúdo (sem mostrar as referências):");
   },
 
   importEvidence(e) {
