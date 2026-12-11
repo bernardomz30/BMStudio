@@ -1315,10 +1315,15 @@
     .auth-admin-link { font-size: 11px; color: var(--color-muted); opacity: 0.75; }
     .auth-admcode { font-size: 10.5px; word-break: break-all; }
     [data-auth-noclient][hidden] { display: none !important; }
+    body.cloud-on [data-local-only] { display: none !important; }
+    body:not(.cloud-on) [data-cloud-only] { display: none !important; }
+    .cloud-status { font-size: 12.5px; color: var(--color-muted); margin-top: 4px; }
   </style>
   <!-- Configuração da cópia para cliente: "null" no arquivo do ADMIN -->
   <script id="bmClientConfig" type="application/json">null</script>
   <!-- Administrador do site: resumo criptografado da senha (nunca a senha). null = ainda não definido -->
+  <!-- Nuvem (Supabase): endereço do projeto e chave PÚBLICA (publishable/anon). A chave secreta nunca vai no site. -->
+  <script id="bmCloud" type="application/json">{"url":"https://dnhaplypureoqmkgzjwj.supabase.co","key":"sb_publishable_lR6HWgU0gm4zqclyyvqEWA_URK9tgaL"}</script>
   <script id="bmAdminCred" type="application/json">{"name":"BMS admin","user":"fisioadmin","salt":"wU+bC58n7ME6PSWCGpJDbg==","algo":"pbkdf2","iter":150000,"hash":"Hu64CMXFGak0Aggu4CxgXEVyxWzOBrhj2kI566XvS7I=","recSalt":"sqyWSwpVEuglGU84g8Bewg==","recHash":"qnDj2rPKpM5Qy4tDdtNP8xfK8XghZ3kRXiV6CGLHFZg=","recAlgo":"pbkdf2","recIter":150000,"createdAt":"2026-12-03T23:17:06.425Z"}</script>
   <script>document.documentElement.classList.add("auth-pending");</script>
 </head>
@@ -1331,7 +1336,7 @@
     <div id="authMsg" class="auth-msg"></div>
 
     <form id="authLogin" class="auth-form" onsubmit="PhysioCraft.authSubmitLogin(event)" hidden>
-      <label class="pc-label" for="authUser">Usuário</label>
+      <label class="pc-label" for="authUser" id="authUserLabel">Usuário</label>
       <input id="authUser" class="pc-input" autocomplete="username" autocapitalize="none" spellcheck="false" />
       <label class="pc-label" for="authPass">Senha</label>
       <div class="auth-pass"><input id="authPass" class="pc-input" type="password" autocomplete="current-password" /><button type="button" onclick="PhysioCraft.authTogglePass(this)" aria-label="Mostrar senha">👁</button></div>
@@ -1342,14 +1347,14 @@
         <span>Ainda não tem conta?</span>
         <button class="pc-btn pc-btn-outline auth-go-alt" type="button" onclick="PhysioCraft.showAuth('setup')">Criar conta</button>
       </div>
-      <button class="auth-link auth-admin-link" type="button" onclick="PhysioCraft.showAuth('admingen')" data-auth-noclient>Sou o administrador: gerar código de acesso</button>
+      <button class="auth-link auth-admin-link" type="button" onclick="PhysioCraft.showAuth('admingen')" data-auth-noclient data-local-auth>Sou o administrador: gerar código de acesso</button>
     </form>
 
     <form id="authSetup" class="auth-form" onsubmit="PhysioCraft.authSubmitSetup(event)" hidden>
-      <p class="auth-hint">Crie a sua conta para usar o BMStudio. Os seus projetos e a sua marca ficam neste aparelho, separados dos de outras contas.</p>
+      <p class="auth-hint" id="authSetupHint">Crie a sua conta para usar o BMStudio. Os seus projetos e a sua marca ficam neste aparelho, separados dos de outras contas.</p>
       <label class="pc-label" for="authSetupName">Seu nome</label>
       <input id="authSetupName" class="pc-input" autocomplete="name" />
-      <label class="pc-label" for="authSetupUser">Usuário (e-mail ou apelido, sem espaços)</label>
+      <label class="pc-label" for="authSetupUser" id="authSetupUserLabel">Usuário (e-mail ou apelido, sem espaços)</label>
       <input id="authSetupUser" class="pc-input" autocomplete="username" autocapitalize="none" spellcheck="false" />
       <label class="pc-label" for="authSetupPass">Senha (mínimo 6 caracteres)</label>
       <div class="auth-pass"><input id="authSetupPass" class="pc-input" type="password" autocomplete="new-password" /><button type="button" onclick="PhysioCraft.authTogglePass(this)" aria-label="Mostrar senha">👁</button></div>
@@ -1395,6 +1400,23 @@
       <p class="auth-hint">Até o site ser atualizado, entre com uma conta comum. Depois, use o usuário e a senha que você acabou de escolher.</p>
       <button class="pc-btn pc-btn-primary auth-go" type="button" onclick="PhysioCraft.showAuth('login')">Voltar para o login</button>
     </div>
+
+    <form id="authCloudRecover" class="auth-form" onsubmit="PhysioCraft.authSubmitCloudRecover(event)" hidden>
+      <p class="auth-hint">Digite o e-mail da sua conta. Vamos enviar um link para você criar uma nova senha.</p>
+      <label class="pc-label" for="authCloudRecEmail">E-mail</label>
+      <input id="authCloudRecEmail" class="pc-input" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" />
+      <button id="authCloudRecGo" class="pc-btn pc-btn-primary auth-go" type="submit">Enviar link</button>
+      <button class="auth-link" type="button" onclick="PhysioCraft.showAuth('login')">← Voltar para o login</button>
+    </form>
+
+    <form id="authReset" class="auth-form" onsubmit="PhysioCraft.authSubmitReset(event)" hidden>
+      <p class="auth-hint">Escolha a sua nova senha.</p>
+      <label class="pc-label" for="authResetPass">Nova senha (mínimo 6 caracteres)</label>
+      <div class="auth-pass"><input id="authResetPass" class="pc-input" type="password" autocomplete="new-password" /><button type="button" onclick="PhysioCraft.authTogglePass(this)" aria-label="Mostrar senha">👁</button></div>
+      <label class="pc-label" for="authResetPass2">Repita a nova senha</label>
+      <input id="authResetPass2" class="pc-input" type="password" autocomplete="new-password" />
+      <button id="authResetGo" class="pc-btn pc-btn-primary auth-go" type="submit">Salvar nova senha</button>
+    </form>
 
     <div id="authCode" class="auth-form" hidden>
       <p class="auth-hint">Se você esquecer a senha, este código é o único jeito de criar uma nova. Ele aparece só agora: copie ou baixe e guarde em lugar seguro.</p>
@@ -2184,11 +2206,13 @@
           <div>
             <span class="pc-badge">LOGIN E ACESSO</span>
             <h2 style="margin-top:10px;font-size:1.3rem">Conectado como <span data-auth-name></span> <span class="role-chip" data-auth-role></span></h2>
-            <p class="pc-card-description" style="margin-top:4px" data-admin-only>O login é pedido sempre que o app abre neste aparelho (ou a cada 30 dias, se você marcou "manter conectado").</p>
+            <p class="pc-card-description" style="margin-top:4px" data-admin-only data-local-only>O login é pedido sempre que o app abre neste aparelho (ou a cada 30 dias, se você marcou "manter conectado").</p>
+            <p class="cloud-status" data-cloud-only data-cloud-status>☁ Projetos salvos na nuvem.</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="pc-btn pc-btn-outline pc-btn-sm" onclick="PhysioCraft.changePassword()" data-no-client>Trocar senha</button>
-            <button class="pc-btn pc-btn-outline pc-btn-sm" onclick="PhysioCraft.newRecoveryCode()" data-user-only>Novo código de recuperação</button>
+            <button class="pc-btn pc-btn-outline pc-btn-sm" onclick="PhysioCraft.newRecoveryCode()" data-user-only data-local-only>Novo código de recuperação</button>
+            <button class="pc-btn pc-btn-outline pc-btn-sm" onclick="PhysioCraft.cloudSyncNow()" data-cloud-only>☁ Sincronizar agora</button>
             <button class="pc-btn pc-btn-secondary pc-btn-sm" onclick="PhysioCraft.logout()">⎋ Sair</button>
           </div>
         </div>
@@ -2501,13 +2525,20 @@ const CLIENT = (() => {
 const USER_NS = (() => {
   if (CLIENT) return "";
   try {
+    // Conta na nuvem: dados no espaço do id da conta (o administrador usa o espaço principal)
+    const ck = "pc-cloud-session-v1";
+    const craw = sessionStorage.getItem(ck) || localStorage.getItem(ck);
+    const c = craw && JSON.parse(craw);
+    if (c && c.uid && c.refresh_token) return c.role === "admin" ? "" : "c-" + String(c.uid).replace(/[^a-z0-9-]/gi, "");
+  } catch (e) {}
+  try {
     const k = "pc-auth-session-v1";
     const raw = sessionStorage.getItem(k) || localStorage.getItem(k);
     const s = raw && JSON.parse(raw);
     return s && s.role === "user" && s.exp > Date.now() ? String(s.user || "").replace(/[^a-z0-9._@-]/g, "_") : "";
   } catch (e) { return ""; }
 })();
-const GLOBAL_KEYS = new Set(["pc-auth-v1", "pc-auth-session-v1", "pc-users-v1", "pc-theme"]);
+const GLOBAL_KEYS = new Set(["pc-auth-v1", "pc-auth-session-v1", "pc-users-v1", "pc-theme", "pc-cloud-session-v1"]);
 
 const SafeStorage = {
   mem: {},
@@ -2548,8 +2579,18 @@ const SafeStorage = {
     try { return window.localStorage.getItem(key); }
     catch (e) { return null; }
   },
+  // Avisado a cada mudança real de valor (a nuvem usa para saber o que enviar)
+  onChange: null,
+  sameContent(a, b) {
+    if (a === b) return true;
+    if (a == null || b == null) return false;
+    const n = (x) => String(x).replace(/"savedAt":"[^"]*",?/g, "").replace(/"currentSlide":\d+,?/g, "");
+    return n(a) === n(b);
+  },
   set(key, val) {
+    const raw = key;
     key = this._k(key);
+    if (this.onChange) { let prev = null; try { prev = Object.prototype.hasOwnProperty.call(this.mem, key) ? this.mem[key] : window.localStorage.getItem(key); } catch (e) {} if (this.sameContent(prev, val)) { /* só a hora de salvar / slide aberto mudou */ } else { try { this.onChange(raw); } catch (e) {} } }
     this.mem[key] = val;
     if (!this.available()) {
       this.lastError = null;
@@ -2566,7 +2607,9 @@ const SafeStorage = {
     }
   },
   remove(key) {
+    const raw = key;
     key = this._k(key);
+    if (this.onChange && this.get(raw) != null) { try { this.onChange(raw); } catch (e) {} }
     delete this.mem[key];
     try { window.localStorage.removeItem(key); } catch (e) {}
   }
@@ -2632,6 +2675,7 @@ const BrandProfiles = {
   seedUser() {
     let name = "";
     try { const u = (JSON.parse(localStorage.getItem("pc-users-v1") || "[]") || []).find((x) => String(x.user).replace(/[^a-z0-9._@-]/g, "_") === USER_NS); name = (u && u.name) || ""; } catch (e) {}
+    try { const k = "pc-cloud-session-v1"; const c = JSON.parse(sessionStorage.getItem(k) || localStorage.getItem(k) || "null"); if (!name && c && c.name) name = c.name; } catch (e) {}
     const p = JSON.parse(JSON.stringify(BRAND_DEFAULT_PROFILE));
     Object.assign(p, { id: "meu", label: "Minha marca", name: name || "Minha marca", wordmark: [name || "Minha marca", ""], tagline: "", handle: "@seuperfil", whatsapp: "", cta: "", ownerName: (name || "").split(" ")[0], hashtags: ["#fisioterapia", "#saude", "#movimento"] });
     return { active: "meu", profiles: [p] };
@@ -7777,7 +7821,8 @@ function cardPalette(base, inkOverride) {
       if (!/<script id="bmClientConfig" type="application\/json">\s*null\s*<\/script>/.test(source)) throw new Error("O arquivo escolhido já é uma cópia de cliente. Escolha o index.html do ADMIN.");
       const json = JSON.stringify(cfg).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
       return source.replace(rx, (m, a, b) => a + json + b)
-        .replace(/(<script id="bmAdminCred" type="application\/json">)[\s\S]*?(<\/script>)/, "$1null$2");
+        .replace(/(<script id="bmAdminCred" type="application\/json">)[\s\S]*?(<\/script>)/, "$1null$2")
+        .replace(/(<script id="bmCloud" type="application\/json">)[\s\S]*?(<\/script>)/, "$1null$2");
     },
     async generateClientCopy(sourceText) {
       const templates = document.querySelectorAll("#ccTemplates input:checked").length;
@@ -7956,6 +8001,234 @@ const Auth = {
   nsOf(role, user) { return role === "user" ? String(user || "").replace(/[^a-z0-9._@-]/g, "_") : ""; }
 };
 
+/* =====================================================================
+   NUVEM (Supabase)
+   Contas com e-mail e senha + projetos salvos na nuvem, em qualquer
+   aparelho. O papel (usuário / administrador) vem do servidor e as
+   regras do banco (RLS) garantem que cada um só lê os próprios dados.
+   O app continua salvando no aparelho; a nuvem sincroniza por cima.
+===================================================================== */
+const CLOUD_CFG = (() => {
+  try {
+    const el = document.getElementById("bmCloud");
+    const c = el && JSON.parse(el.textContent || "null");
+    return c && c.url && c.key ? c : null;
+  } catch (e) { return null; }
+})();
+const CLOUD_SESSION_KEY = "pc-cloud-session-v1";
+const SYNC_META_KEY = "pc-sync-meta-v1";
+const SYNC_KEYS = new Set([PROJECT_KEY, WM_KEY, LIBRARY_KEY, PLAN_KEY, SHORTCUTS_KEY, BRAND_KEY, EVIDENCE_KEY, CARD_COLOR_KEY, "pc-feed-order-v1", "pc-gen-theme", "pc-safezones"]);
+const Cloud = {
+  cfg: CLOUD_CFG,
+  sess: null,
+  enabled() { return !!this.cfg && !(typeof CLIENT !== "undefined" && CLIENT) && /^https?:$/.test(location.protocol); },
+  // ---------- sessão ----------
+  load() {
+    try { const raw = sessionStorage.getItem(CLOUD_SESSION_KEY) || localStorage.getItem(CLOUD_SESSION_KEY); this.sess = raw ? JSON.parse(raw) : null; }
+    catch (e) { this.sess = null; }
+    if (this.sess && !(this.sess.uid && this.sess.refresh_token)) this.sess = null;
+    return this.sess;
+  },
+  save(s) {
+    this.sess = s;
+    try {
+      sessionStorage.removeItem(CLOUD_SESSION_KEY); localStorage.removeItem(CLOUD_SESSION_KEY);
+      (s.remember === false ? sessionStorage : localStorage).setItem(CLOUD_SESSION_KEY, JSON.stringify(s));
+    } catch (e) {}
+    return s;
+  },
+  clear() {
+    this.sess = null;
+    try { sessionStorage.removeItem(CLOUD_SESSION_KEY); localStorage.removeItem(CLOUD_SESSION_KEY); } catch (e) {}
+  },
+  // Espaço de dados desta conta no aparelho ("" = administrador)
+  ns(s = this.sess) { return !s ? null : s.role === "admin" ? "" : "c-" + String(s.uid).replace(/[^a-z0-9-]/gi, ""); },
+  jwt(t) {
+    try { return JSON.parse(decodeURIComponent(escape(atob(String(t).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch (e) { return {}; }
+  },
+  fromAuth(d, extra) {
+    const claims = this.jwt(d.access_token);
+    const u = d.user || {};
+    const md = u.user_metadata || claims.user_metadata || {};
+    const s = Object.assign({ role: "user", remember: true }, this.sess || {}, extra || {}, {
+      access_token: d.access_token,
+      refresh_token: d.refresh_token,
+      expires_at: Date.now() + (Number(d.expires_in) || 3600) * 1000,
+      uid: u.id || claims.sub || (this.sess && this.sess.uid),
+      email: u.email || claims.email || (this.sess && this.sess.email) || ""
+    });
+    if (!s.name && md.name) s.name = md.name;
+    return this.save(s);
+  },
+  // ---------- requisições ----------
+  async req(path, { method = "GET", body, auth = true, headers = {} } = {}) {
+    const h = Object.assign({ apikey: this.cfg.key, "Content-Type": "application/json" }, headers);
+    if (auth) {
+      const t = await this.token();
+      if (!t) throw Object.assign(new Error("Sessão expirada. Entre de novo."), { code: "nosession" });
+      h.Authorization = "Bearer " + t;
+    }
+    const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const tm = ctl && setTimeout(() => ctl.abort(), 25000);
+    let r;
+    try { r = await fetch(this.cfg.url + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl ? ctl.signal : undefined }); }
+    catch (e) { throw Object.assign(new Error("Sem conexão com o servidor."), { code: "offline" }); }
+    finally { if (tm) clearTimeout(tm); }
+    const txt = await r.text();
+    let data = null;
+    try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = txt; }
+    if (!r.ok) {
+      const d = data && typeof data === "object" ? data : {};
+      throw Object.assign(new Error(d.msg || d.error_description || d.message || d.error || ("Erro " + r.status)), { status: r.status, code: d.error_code || d.code || d.error || "", data });
+    }
+    return data;
+  },
+  async token() {
+    const s = this.sess || this.load();
+    if (!s) return null;
+    if (s.access_token && s.expires_at - 60000 > Date.now()) return s.access_token;
+    if (!this._refreshing) {
+      this._refreshing = (async () => {
+        try {
+          const d = await this.req("/auth/v1/token?grant_type=refresh_token", { method: "POST", auth: false, body: { refresh_token: s.refresh_token } });
+          return this.fromAuth(d).access_token;
+        } catch (e) {
+          if (e.status === 400 || e.status === 401 || e.status === 403) { this.clear(); return null; }
+          throw e;   // sem internet: mantém a sessão para tentar depois
+        } finally { this._refreshing = null; }
+      })();
+    }
+    return this._refreshing;
+  },
+  // ---------- contas ----------
+  async signIn(email, pass, remember) {
+    const d = await this.req("/auth/v1/token?grant_type=password", { method: "POST", auth: false, body: { email, password: pass } });
+    this.sess = null;
+    return this.fromAuth(d, { remember: remember !== false });
+  },
+  async signUp(email, pass, name) {
+    const d = await this.req("/auth/v1/signup", { method: "POST", auth: false, body: { email, password: pass, data: { name } } });
+    if (d && d.access_token) { this.sess = null; return this.fromAuth(d, { name, remember: true }); }
+    return null;   // confirmação por e-mail ligada: a conta só entra depois de confirmar
+  },
+  redirectUrl() { return location.origin + location.pathname; },
+  recover(email) { return this.req("/auth/v1/recover?redirect_to=" + encodeURIComponent(this.redirectUrl()), { method: "POST", auth: false, body: { email } }); },
+  setPassword(pass) { return this.req("/auth/v1/user", { method: "PUT", body: { password: pass } }); },
+  async signOut() {
+    try { if (this.sess) await this.req("/auth/v1/logout", { method: "POST" }); } catch (e) {}
+    this.clear();
+  },
+  async profile() {
+    const rows = await this.req(`/rest/v1/profiles?id=eq.${encodeURIComponent(this.sess.uid)}&select=name,role,blocked`);
+    return (Array.isArray(rows) && rows[0]) || null;
+  },
+  // Lê o retorno de um link do e-mail (confirmação de conta ou troca de senha)
+  readLinkHash() {
+    const h = String(location.hash || "").replace(/^#/, "");
+    if (!/(^|&)(access_token|error_code|error)=/.test(h)) return null;
+    const q = {};
+    h.split("&").forEach((kv) => { const i = kv.indexOf("="); if (i > 0) q[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1).replace(/\+/g, " ")); });
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    return q;
+  },
+  // ---------- sincronização ----------
+  meta() {
+    try { const m = JSON.parse(SafeStorage.get(SYNC_META_KEY) || "null"); if (m && m.synced && m.dirty) return m; } catch (e) {}
+    return { uid: null, synced: {}, dirty: {} };
+  },
+  saveMeta(m) {
+    const h = SafeStorage.onChange; SafeStorage.onChange = null;
+    try { SafeStorage.set(SYNC_META_KEY, JSON.stringify(m)); } finally { SafeStorage.onChange = h; }
+  },
+  quiet(fn) { const h = SafeStorage.onChange; SafeStorage.onChange = null; try { fn(); } finally { SafeStorage.onChange = h; } },
+  watch() {
+    SafeStorage.onChange = (key) => {
+      if (!SYNC_KEYS.has(key)) return;
+      const m = this.meta(); m.dirty[key] = Date.now(); this.saveMeta(m);
+      this.status("pending");
+      this.schedulePush();
+    };
+  },
+  // Traz da nuvem o que mudou em outro aparelho. true = algum dado local mudou.
+  async pull() {
+    const rows = await this.req("/rest/v1/user_data?select=key,value,updated_at");
+    const m = this.meta();
+    const first = m.uid !== this.sess.uid;
+    if (first) { m.synced = {}; m.dirty = {}; }
+    let changed = false;
+    const inCloud = new Set();
+    (rows || []).forEach((r) => {
+      if (!SYNC_KEYS.has(r.key)) return;
+      inCloud.add(r.key);
+      if (m.dirty[r.key] || m.synced[r.key] === r.updated_at) return;   // alteração local pendente vence
+      if (SafeStorage.get(r.key) !== r.value) {
+        this.quiet(() => { if (r.value == null) SafeStorage.remove(r.key); else SafeStorage.set(r.key, r.value); });
+        changed = true;
+      }
+      m.synced[r.key] = r.updated_at;
+    });
+    // Primeira vez desta conta neste aparelho: o que só existe aqui sobe para a nuvem
+    if (first) SYNC_KEYS.forEach((k) => { if (!inCloud.has(k) && SafeStorage.get(k) != null) m.dirty[k] = Date.now(); });
+    m.uid = this.sess.uid;
+    this.saveMeta(m);
+    this.lastPull = Date.now();
+    if (Object.keys(m.dirty).length) this.schedulePush(300);
+    else this.status("ok");
+    return changed;
+  },
+  schedulePush(ms = 2000) {
+    clearTimeout(this._pushT);
+    this._pushT = setTimeout(() => this.push(), ms);
+  },
+  async push() {
+    if (!this.sess) return;
+    if (this._pushing) { this._pushAgain = true; return; }
+    this._pushing = true;
+    try {
+      const keys = Object.keys(this.meta().dirty);
+      for (const k of keys) {
+        const stamp = this.meta().dirty[k];
+        if (stamp === undefined) continue;
+        let upd = null;
+        if (SYNC_KEYS.has(k)) {
+          const v = SafeStorage.get(k);
+          if (v == null) await this.req(`/rest/v1/user_data?key=eq.${encodeURIComponent(k)}`, { method: "DELETE" });
+          else {
+            const rows = await this.req("/rest/v1/user_data?on_conflict=user_id,key&select=key,updated_at", {
+              method: "POST",
+              headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+              body: [{ user_id: this.sess.uid, key: k, value: v, updated_at: new Date().toISOString() }]
+            });
+            upd = Array.isArray(rows) && rows[0] ? rows[0].updated_at : null;
+          }
+        }
+        const m = this.meta();
+        if (m.dirty[k] === stamp) delete m.dirty[k];
+        if (upd) m.synced[k] = upd; else delete m.synced[k];
+        this.saveMeta(m);
+      }
+      this.status(Object.keys(this.meta().dirty).length ? "pending" : "ok");
+    } catch (e) {
+      console.warn("[Nuvem] Falha ao enviar", e);
+      this.status("error", e);
+      if (e.code !== "nosession") this.schedulePush(30000);
+    } finally {
+      this._pushing = false;
+      if (this._pushAgain) { this._pushAgain = false; this.schedulePush(500); }
+    }
+  },
+  status(kind, err) {
+    this._status = kind;
+    const t = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    const txt = kind === "ok" ? `☁ Tudo salvo na nuvem · ${t}`
+      : kind === "pending" ? "☁ Salvando na nuvem…"
+      : err && err.code === "offline" ? "⚠ Sem internet: as alterações ficam neste aparelho e sobem quando a conexão voltar."
+      : err && err.code === "nosession" ? "⚠ A sessão expirou: saia e entre de novo para voltar a salvar na nuvem."
+      : "⚠ Não foi possível salvar na nuvem agora. Vamos tentar de novo.";
+    document.querySelectorAll("[data-cloud-status]").forEach((el) => { el.textContent = txt; });
+  }
+};
+
 (function () {
   const P = PhysioCraft;
   const $ = (id) => document.getElementById(id);
@@ -7980,6 +8253,7 @@ const Auth = {
       const r = this.role();
       document.body.classList.toggle("role-admin", r === "admin");
       document.body.classList.toggle("role-user", r === "user");
+      document.body.classList.toggle("cloud-on", !!(current && current.cloud));
       const name = this.authUser();
       document.querySelectorAll("[data-auth-name]").forEach((el) => { el.textContent = name; });
       document.querySelectorAll("[data-auth-only]").forEach((el) => { el.hidden = !current; });
@@ -7994,17 +8268,30 @@ const Auth = {
       $("authBrand").innerHTML = client
         ? `<b>${escXml(BRAND.wordmark[0] || BRAND.name)}</b><span>${escXml(BRAND.wordmark[1] || "")}</span>`
         : `<span class="auth-logo">${SITE_BRAND.sized("horizontalDark", 52, "auth")}</span>`;
-      ["authLogin", "authSetup", "authRecover", "authCode", "authAdminGen", "authAdminOut"].forEach((id) => { const e = $(id); if (e) e.hidden = true; });
-      const box = { login: "authLogin", setup: "authSetup", recover: "authRecover", code: "authCode", admingen: "authAdminGen", adminout: "authAdminOut" }[mode];
-      $(box).hidden = false;
+      const cloud = Cloud.enabled();
+      if (cloud && mode === "recover") mode = "cloudrecover";
+      ["authLogin", "authSetup", "authRecover", "authCode", "authAdminGen", "authAdminOut", "authCloudRecover", "authReset"].forEach((id) => { const e = $(id); if (e) e.hidden = true; });
+      const box = { login: "authLogin", setup: "authSetup", recover: "authRecover", code: "authCode", admingen: "authAdminGen", adminout: "authAdminOut", cloudrecover: "authCloudRecover", reset: "authReset" }[mode];
+      if (box) $(box).hidden = false;
+      // Com a nuvem: entra com e-mail; a conta vale em qualquer aparelho
+      $("authUserLabel").textContent = cloud ? "E-mail" : "Usuário";
+      $("authUser").type = cloud ? "email" : "text";
+      $("authUser").autocomplete = cloud ? "email" : "username";
+      $("authSetupUserLabel").textContent = cloud ? "E-mail" : "Usuário (e-mail ou apelido, sem espaços)";
+      $("authSetupUser").type = cloud ? "email" : "text";
+      $("authSetupUser").autocomplete = cloud ? "email" : "username";
+      $("authSetupHint").textContent = cloud
+        ? "Crie a sua conta para usar o BMStudio. Os seus projetos e a sua marca ficam salvos na nuvem: entre em qualquer aparelho e continue de onde parou."
+        : "Crie a sua conta para usar o BMStudio. Os seus projetos e a sua marca ficam neste aparelho, separados dos de outras contas.";
+
       $("authMsg").textContent = msg;
       $("authMsg").className = "auth-msg" + (msg ? " show" : "");
-      document.querySelectorAll("[data-auth-noclient]").forEach((e) => { e.hidden = client; });
+      document.querySelectorAll("[data-auth-noclient]").forEach((e) => { e.hidden = client || (cloud && e.hasAttribute("data-local-auth")); });
       $("authForgot").textContent = client ? "Esqueceu a senha? Fale com quem enviou este app." : "Esqueci a senha";
       $("authForgot").disabled = client;
-      const titles = { login: client ? `Entrar • ${CLIENT.clientName}` : "Entrar", setup: "Criar sua conta", recover: "Recuperar o acesso", code: "Guarde o seu código de recuperação", admingen: "Código do administrador", adminout: "Envie este código" };
-      $("authTitle").textContent = titles[mode];
-      const focus = { login: "authUser", setup: "authSetupName", recover: "authRecUser", admingen: "authAdmName" }[mode];
+      const titles = { login: client ? `Entrar • ${CLIENT.clientName}` : "Entrar", setup: "Criar sua conta", recover: "Recuperar o acesso", code: "Guarde o seu código de recuperação", admingen: "Código do administrador", adminout: "Envie este código", cloudrecover: "Recuperar o acesso", reset: "Nova senha", sync: "Carregando seus projetos…" };
+      $("authTitle").textContent = titles[mode] || "";
+      const focus = { login: "authUser", setup: "authSetupName", recover: "authRecUser", admingen: "authAdmName", cloudrecover: "authCloudRecEmail", reset: "authResetPass" }[mode];
       if (focus) setTimeout(() => { const u = $(focus); if (u && !u.value) u.focus(); else if (mode === "login") $("authPass").focus(); }, 50);
     },
     async authSubmitLogin(e) {
@@ -8012,6 +8299,7 @@ const Auth = {
       if (Date.now() < lockUntil) { this.showAuth("login", `Muitas tentativas. Aguarde ${Math.ceil((lockUntil - Date.now()) / 1000)} s.`); return; }
       const user = $("authUser").value, pass = $("authPass").value;
       const remember = $("authRemember").checked;
+      if (Cloud.enabled() && /@/.test(user)) return this.cloudLogin(user.trim(), pass, remember);
       $("authGo").disabled = true;
       let role = null, cred = null;
       if (Auth.isClient()) {
@@ -8031,6 +8319,7 @@ const Auth = {
         return;
       }
       fails = 0;
+      Cloud.clear();
       Auth.startSession(role, cred, remember);
       $("authPass").value = "";
       if (role === "user" && cred.legacy && !cred.migrated) this.migrateLegacyData(cred);
@@ -8053,6 +8342,7 @@ const Auth = {
     },
     async authSubmitSetup(e) {
       if (e) e.preventDefault();
+      if (Cloud.enabled()) return this.cloudSignUp();
       const name = $("authSetupName").value.trim(), user = Auth.normUser($("authSetupUser").value);
       const p1 = $("authSetupPass").value, p2 = $("authSetupPass2").value;
       if (!name || !user) return this.showAuth("setup", "Preencha o seu nome e o usuário.");
@@ -8107,6 +8397,77 @@ const Auth = {
       this._afterCode = () => { if (needsReload("user", u.user)) location.reload(); else { current = { role: "user", cred: u }; unlock(); } };
       this.showRecoveryCode(newCode);
     },
+    // ---------- Nuvem ----------
+    async cloudLogin(email, pass, remember) {
+      $("authGo").disabled = true;
+      try {
+        await Cloud.signIn(email, pass, remember);
+        fails = 0;
+        Auth.endSession();
+        $("authPass").value = "";
+        await cloudEnter(true);
+      } catch (err) {
+        if (err.code === "invalid_credentials" || err.status === 400) { fails++; if (fails >= 5) { lockUntil = Date.now() + 30000; fails = 0; } }
+        $("authPass").value = "";
+        if (err.code !== "offline" || !Cloud.sess) Cloud.clear();
+        this.showAuth("login", cloudMsg(err));
+      } finally { $("authGo").disabled = false; }
+    },
+    async cloudSignUp() {
+      const name = $("authSetupName").value.trim(), email = $("authSetupUser").value.trim().toLowerCase();
+      const p1 = $("authSetupPass").value, p2 = $("authSetupPass2").value;
+      if (!name || !email) return this.showAuth("setup", "Preencha o seu nome e o e-mail.");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return this.showAuth("setup", "Digite um e-mail válido.");
+      if (p1.length < 6) return this.showAuth("setup", "A senha precisa de pelo menos 6 caracteres.");
+      if (p1 !== p2) return this.showAuth("setup", "As senhas não são iguais.");
+      $("authSetupGo").disabled = true;
+      try {
+        const s = await Cloud.signUp(email, p1, name);
+        ["authSetupPass", "authSetupPass2"].forEach((id) => { $(id).value = ""; });
+        if (!s) { $("authUser").value = email; return this.showAuth("login", "Conta criada! Enviamos um link para o seu e-mail: confirme e depois entre aqui."); }
+        Auth.endSession();
+        await cloudEnter(true);
+      } catch (err) {
+        if (err.code !== "offline" || !Cloud.sess) Cloud.clear();
+        this.showAuth("setup", cloudMsg(err, "setup"));
+      } finally { $("authSetupGo").disabled = false; }
+    },
+    async authSubmitCloudRecover(e) {
+      if (e) e.preventDefault();
+      const email = $("authCloudRecEmail").value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return this.showAuth("cloudrecover", "Digite o e-mail da sua conta.");
+      $("authCloudRecGo").disabled = true;
+      try {
+        await Cloud.recover(email);
+        this.showAuth("login", "Se este e-mail tiver conta, você vai receber um link para criar uma nova senha. Abra o link neste aparelho.");
+      } catch (err) { this.showAuth("cloudrecover", cloudMsg(err)); }
+      finally { $("authCloudRecGo").disabled = false; }
+    },
+    async authSubmitReset(e) {
+      if (e) e.preventDefault();
+      const p1 = $("authResetPass").value, p2 = $("authResetPass2").value;
+      if (p1.length < 6) return this.showAuth("reset", "A senha precisa de pelo menos 6 caracteres.");
+      if (p1 !== p2) return this.showAuth("reset", "As senhas não são iguais.");
+      $("authResetGo").disabled = true;
+      try {
+        await Cloud.setPassword(p1);
+        ["authResetPass", "authResetPass2"].forEach((id) => { $(id).value = ""; });
+        this.notify("Senha trocada.");
+        await cloudEnter(true);
+      } catch (err) { this.showAuth(Cloud.sess ? "reset" : "login", cloudMsg(err)); }
+      finally { $("authResetGo").disabled = false; }
+    },
+    async cloudSyncNow() {
+      if (!current || !current.cloud) return;
+      Cloud.status("pending");
+      try {
+        await Cloud.push();
+        const changed = await Cloud.pull();
+        await Cloud.push();
+        if (changed) { this.notify("Projetos atualizados com a nuvem."); cloudReload(900); }
+        else this.notify("Tudo sincronizado.");
+      } catch (err) { Cloud.status("error", err); this.notify(cloudMsg(err), true); }
+    },
     // ---------- Código do administrador (o dono do site gera e envia para gravar no site) ----------
     async authSubmitAdminGen(e) {
       if (e) e.preventDefault();
@@ -8132,6 +8493,13 @@ const Auth = {
       btn.textContent = inp.type === "password" ? "👁" : "🙈";
     },
     logout() {
+      if (current && current.cloud) {
+        this.flushCommit && this.flushCommit();
+        const go = () => Cloud.signOut().then(() => location.reload());
+        // Envia o que falta antes de sair (sem travar se estiver sem internet)
+        Promise.race([Cloud.push(), new Promise((r) => setTimeout(r, 4000))]).then(go, go);
+        return;
+      }
       const wasUser = current && current.role === "user";
       Auth.endSession();
       this.flushCommit && this.flushCommit();
@@ -8145,6 +8513,16 @@ const Auth = {
     // ---------- Login e acesso: trocar senha / novo código (usuário comum) ----------
     async changePassword() {
       if (!current || current.role === "client") return;
+      if (current.cloud) {
+        const p1 = await this.promptDialog("Nova senha (mínimo 6 caracteres)", "", "Continuar", { password: true });
+        if (p1 == null) return;
+        if (p1.length < 6) { this.notify("A senha precisa de pelo menos 6 caracteres.", true); return; }
+        const p2 = await this.promptDialog("Repita a nova senha", "", "Trocar senha", { password: true });
+        if (p2 !== p1) { this.notify("As senhas não são iguais.", true); return; }
+        try { await Cloud.setPassword(p1); this.notify("Senha trocada."); }
+        catch (err) { this.notify(cloudMsg(err), true); }
+        return;
+      }
       if (current.role === "admin") {
         this.notify("A senha do administrador fica gravada no site: para trocar, saia, toque em “Sou o administrador: gerar código” e envie o novo código para atualizarmos o site.");
         return;
@@ -8211,8 +8589,102 @@ const Auth = {
     };
   });
 
+  // Mensagens de erro da nuvem em português
+  function cloudMsg(err, ctx) {
+    const c = String((err && err.code) || ""), m = String((err && err.message) || "");
+    if (c === "offline") return "Sem conexão com o servidor. Verifique a internet e tente de novo.";
+    if (c === "nosession") return "A sessão expirou. Entre de novo.";
+    if (c === "email_not_confirmed" || /not confirmed/i.test(m)) return "Confirme o seu e-mail (veja a caixa de entrada e o spam) e depois entre.";
+    if (c === "invalid_credentials" || /invalid login/i.test(m)) return "E-mail ou senha incorretos.";
+    if (c === "user_already_exists" || /already registered|already exists/i.test(m)) return "Este e-mail já tem conta. Entre com ele ou use “Esqueci a senha”.";
+    if (c === "weak_password" || /password/i.test(m) && /weak|short|least/i.test(m)) return "Senha fraca: use pelo menos 6 caracteres, misturando letras e números.";
+    if (c === "same_password") return "A nova senha precisa ser diferente da atual.";
+    if (/rate limit|too many/i.test(m) || c.indexOf("rate_limit") >= 0 || (err && err.status === 429)) return "Muitas tentativas agora. Aguarde alguns minutos e tente de novo.";
+    if (c === "email_address_invalid" || /invalid.*email|email.*invalid/i.test(m)) return "Este e-mail não foi aceito. Confira se está certo.";
+    if (c === "signup_disabled") return "Novos cadastros estão desativados no momento.";
+    if (err && err.blocked) return m;
+    return (ctx === "setup" ? "Não foi possível criar a conta: " : "Não foi possível concluir: ") + m;
+  }
+
+  // Recarrega depois de trazer dados da nuvem sem deixar o app gravar por cima o que estava na memória
+  function cloudReload(delay = 0) {
+    SafeStorage.onChange = null;
+    P.saveProject = function () {}; P.flushCommit = function () {}; P.commit = function () {};
+    setTimeout(() => location.reload(), delay);
+  }
+
+  // Abre o app com a conta da nuvem: confere papel e bloqueio no servidor, traz os projetos e libera.
+  // interactive = acabou de entrar (erros voltam para a tela de login)
+  async function cloudEnter(interactive) {
+    const s = Cloud.sess || Cloud.load();
+    if (!s) throw Object.assign(new Error("Sessão expirada. Entre de novo."), { code: "nosession" });
+    let online = true;
+    try {
+      const prof = await Cloud.profile();
+      if (prof && prof.blocked) {
+        await Cloud.signOut();
+        throw Object.assign(new Error("Esta conta foi bloqueada pelo administrador do site."), { blocked: true });
+      }
+      Cloud.save(Object.assign(Cloud.sess, { role: prof && prof.role === "admin" ? "admin" : "user", name: (prof && prof.name) || Cloud.sess.name || "" }));
+    } catch (err) {
+      if (err.blocked || err.code === "nosession" || !Cloud.sess) throw err;
+      if (interactive) throw err;
+      console.warn("[Nuvem] Perfil indisponível; abrindo com os dados do aparelho.", err);
+      online = false;   // sem internet (ou servidor fora): abre com o que está no aparelho
+    }
+    // Conta com outro espaço de dados neste aparelho: recarrega para abrir os dados certos
+    if (Cloud.ns() !== (typeof USER_NS !== "undefined" ? USER_NS : "")) { location.reload(); return; }
+    Cloud.watch();
+    if (online) {
+      P.showAuth("sync");
+      try {
+        const changed = await Promise.race([Cloud.pull(), new Promise((r) => setTimeout(() => r("timeout"), 8000))]);
+        if (changed === true) { cloudReload(); return; }
+      } catch (err) { Cloud.status("error", err); }
+    } else Cloud.status("error", { code: "offline" });
+    current = { role: Cloud.sess.role, cred: { name: Cloud.sess.name || Cloud.sess.email, user: Cloud.sess.email }, cloud: true };
+    unlock();
+    cloudBackground();
+  }
+
+  // Mantém a sincronização: envia ao sair da aba, busca ao voltar, tenta de novo quando a internet volta
+  let bgOn = false;
+  function cloudBackground() {
+    if (bgOn) return; bgOn = true;
+    document.addEventListener("visibilitychange", async () => {
+      if (!current || !current.cloud || !Cloud.sess) return;
+      if (document.visibilityState === "hidden") { P.flushCommit && P.flushCommit(); Cloud.push(); return; }
+      if (Date.now() - (Cloud.lastPull || 0) < 60000) return;
+      try {
+        const changed = await Cloud.pull();
+        if (changed) { P.notify("Seus projetos foram atualizados de outro aparelho. Recarregando…"); cloudReload(1500); }
+      } catch (err) { Cloud.status("error", err); }
+    });
+    window.addEventListener("online", () => { if (current && current.cloud) Cloud.push(); });
+  }
+
+  // Link do e-mail aberto numa aba onde o app já estava aberto: recarrega para ler o link
+  window.addEventListener("hashchange", () => { if (Cloud.enabled() && /(access_token|error_code)=/.test(location.hash)) location.reload(); });
+
   async function start() {
     try {
+      // Nuvem: volta de um link do e-mail (confirmação ou nova senha)
+      if (Cloud.enabled()) {
+        const link = Cloud.readLinkHash();
+        if (link && link.access_token) {
+          Auth.endSession();
+          Cloud.sess = null;
+          Cloud.fromAuth({ access_token: link.access_token, refresh_token: link.refresh_token, expires_in: link.expires_in }, { remember: true });
+          if (link.type === "recovery") return P.showAuth("reset", "Link confirmado. Escolha a sua nova senha.");
+        } else if (link && (link.error_code || link.error)) {
+          P.showAuth("login", /expired/i.test(link.error_code || link.error_description || "") ? "Este link expirou. Peça um novo em “Esqueci a senha”." : "O link não é válido. Tente de novo.");
+          return;
+        }
+        if (Cloud.load()) {
+          try { return await cloudEnter(false); }
+          catch (err) { Cloud.clear(); P.showAuth("login", cloudMsg(err)); return; }
+        }
+      }
       current = Auth.current();
       if (current) {
         if (needsReload(current.role, current.cred.user)) { location.reload(); return; }
