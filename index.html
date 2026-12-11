@@ -6651,6 +6651,15 @@ const PhysioCraft = {
   generateCarousel() {
     const promptInput = document.getElementById("aiCarouselPrompt");
     const prompt = promptInput.value.trim();
+    // Roteiro (JSON) colado no campo do tema: monta como roteiro em vez de usar como tema
+    if (/^\{[\s\S]*"slides"\s*:/.test(prompt)) {
+      document.getElementById("scriptJsonInput").value = prompt;
+      promptInput.value = "";
+      if (typeof this.pickStructure === "function" && !this._scriptMode) this.pickStructure("script");
+      this.importScript();
+      this.setStatus("aiCarouselStatus", "Reconheci um roteiro pronto: montei o carrossel com o texto dele (opção “Colar roteiro”).");
+      return;
+    }
     const area = document.getElementById("aiCarouselArea").value;
     const structure = document.getElementById("aiCarouselStructure").value;
     const ev = this.pickEvidence(prompt, area, structure);

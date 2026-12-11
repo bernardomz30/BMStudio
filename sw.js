@@ -2,7 +2,7 @@
    Página: rede primeiro (pega a versão nova quando online) e cópia guardada se estiver offline.
    Arquivos do site (ícones, manifesto): cache primeiro.
    Fontes e bibliotecas externas: usa a cópia guardada e atualiza por trás. */
-const VERSION = "bmstudio-v7";
+const VERSION = "bmstudio-v8";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
 const RUNTIME = VERSION + "-ext";
 
